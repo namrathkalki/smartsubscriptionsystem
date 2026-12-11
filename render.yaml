@@ -1,0 +1,54 @@
+# Render Blueprint — deploys backend web service + managed PostgreSQL.
+# 1. Push this repo to GitHub.
+# 2. Render Dashboard → New → Blueprint → select this repo.
+# 3. Fill in SECRET_KEY when prompted (generate: python -c "import secrets; print(secrets.token_urlsafe(48))")
+# 4. After first deploy, set FRONTEND_URL to your Vercel URL and redeploy.
+
+databases:
+  - name: sss-db
+    databaseName: smart_subscription
+    user: sss_user
+    plan: free
+
+services:
+  - type: web
+    name: sss-backend
+    runtime: python
+    rootDir: backend
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    # Runs migrations then starts the API. $PORT is injected by Render.
+    startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: sss-db
+          property: connectionString
+      - key: SECRET_KEY
+        sync: false  # prompted securely during blueprint setup
+      - key: FRONTEND_URL
+        sync: false  # set to your Vercel URL after frontend deploy
+      - key: ALGORITHM
+        value: HS256
+      - key: ACCESS_TOKEN_EXPIRE_MINUTES
+        value: "1440"
+      - key: SCHEDULER_ENABLED
+        value: "true"
+      - key: REMINDER_CHECK_INTERVAL_MINUTES
+        value: "60"
+      - key: APP_TIMEZONE
+        value: Asia/Kolkata
+      # Optional email reminders — set these in the Render dashboard if needed:
+      # - key: SMTP_HOST
+      #   value: smtp.gmail.com
+      # - key: SMTP_PORT
+      #   value: "587"
+      # - key: SMTP_USER
+      #   sync: false
+      # - key: SMTP_PASSWORD
+      #   sync: false
+      # - key: EMAIL_FROM
+      #   sync: false

@@ -55,3 +55,63 @@ def test_notifications_endpoints(client, auth):
     assert r.status_code == 200
     r2 = client.get("/api/notifications/unread-count", headers=auth)
     assert r2.status_code == 200 and "unread" in r2.json()
+
+
+def test_dashboard_upcoming_renewals(client, auth):
+    r = client.get("/api/dashboard/upcoming-renewals", headers=auth)
+    assert r.status_code == 200
+    d = r.json()
+    assert "items" in d
+    assert "total_amount" in d
+    assert isinstance(d["items"], list)
+
+
+def test_analytics_empty_data(client, auth):
+    """Test analytics with no payments returns empty arrays"""
+    r = client.get("/api/analytics/monthly", headers=auth)
+    assert r.status_code == 200
+    assert isinstance(r.json()["payments"], list)
+
+
+def test_analytics_months_parameter(client, auth):
+    """Test analytics months parameter"""
+    r = client.get("/api/analytics/monthly?months=3", headers=auth)
+    assert r.status_code == 200
+    assert len(r.json()["payments"]) <= 3
+
+
+def test_dashboard_requires_auth(client):
+    """Test dashboard endpoints require authentication"""
+    assert client.get("/api/dashboard/summary").status_code == 401
+    assert client.get("/api/dashboard/expenses").status_code == 401
+
+
+def test_analytics_requires_auth(client):
+    """Test analytics endpoints require authentication"""
+    assert client.get("/api/analytics/monthly").status_code == 401
+    assert client.get("/api/analytics/export").status_code == 401
+
+
+def test_notifications_mark_as_read(client, auth):
+    """Test marking notification as read"""
+    r = client.get("/api/notifications", headers=auth)
+    assert r.status_code == 200
+    notifications = r.json()
+    if notifications:
+        notification_id = notifications[0]["id"]
+        r = client.patch(f"/api/notifications/{notification_id}/read", headers=auth)
+        assert r.status_code == 200
+
+
+def test_notifications_other_user_isolation(client, auth, other_auth):
+    """Test notifications are isolated between users"""
+    r = client.get("/api/notifications", headers=auth)
+    assert r.status_code == 200
+    user_notifications = r.json()
+
+    r2 = client.get("/api/notifications", headers=other_auth)
+    assert r2.status_code == 200
+    other_notifications = r2.json()
+
+    # They should be different lists
+    assert user_notifications != other_notifications or len(user_notifications) == 0

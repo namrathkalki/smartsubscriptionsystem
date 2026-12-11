@@ -27,7 +27,7 @@ def monthly_analytics(
     """Actual payments per month + projected recurring cost for the current month."""
     rows = db.execute(
         select(
-            func.to_char(Payment.payment_date, "YYYY-MM").label("month"),
+            func.strftime("%Y-%m", Payment.payment_date).label("month"),
             func.sum(Payment.amount).label("total"),
             func.count(Payment.id).label("count"),
         )
@@ -64,7 +64,7 @@ def yearly_analytics(
 ):
     rows = db.execute(
         select(
-            func.to_char(Payment.payment_date, "YYYY").label("year"),
+            func.strftime("%Y", Payment.payment_date).label("year"),
             func.sum(Payment.amount).label("total"),
             func.count(Payment.id).label("count"),
         )

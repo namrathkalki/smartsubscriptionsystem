@@ -23,3 +23,6 @@ backend/alembic/versions/*.pyc
 
 # Testing
 .pytest_cache/
+
+# Local SQLite database
+*.db

@@ -8,9 +8,10 @@ from sqlalchemy.orm import Session, joinedload
 from app.core.deps import get_current_user
 from app.database.session import get_db
 from app.models.payment import Payment, PaymentStatus
-from app.models.subscription import Subscription
+from app.models.subscription import Subscription, SubscriptionStatus
 from app.models.user import User
 from app.schemas.payment import PaymentCreate, PaymentListOut, PaymentOut
+from app.utils.renewals import next_renewal
 
 router = APIRouter(prefix="/api/payments", tags=["payments"])
 
@@ -75,9 +76,34 @@ def create_payment(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    _get_owned_subscription(db, payload.subscription_id, current_user)
+    sub = _get_owned_subscription(db, payload.subscription_id, current_user)
+
+    # Check for duplicate payment (same subscription, date, amount, and status)
+    existing_payment = db.scalar(
+        select(Payment).where(
+            Payment.subscription_id == payload.subscription_id,
+            Payment.payment_date == payload.payment_date,
+            Payment.amount == payload.amount,
+            Payment.status == payload.status,
+        )
+    )
+    if existing_payment:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Duplicate payment: a payment with the same details already exists"
+        )
+
     payment = Payment(**payload.model_dump())
     db.add(payment)
+
+    # Only update renewal date for successful payments on active subscriptions
+    if payload.status == "paid" and sub.status == SubscriptionStatus.ACTIVE:
+        sub.last_payment_date = payload.payment_date
+
+        # Advance renewal date to the next billing period
+        # Use the current renewal date as the base to calculate the next one
+        sub.renewal_date = next_renewal(sub.start_date, sub.billing_cycle, sub.renewal_date)
+
     db.commit()
     db.refresh(payment)
     return _get_owned_payment(db, payment.id, current_user)
@@ -92,7 +118,7 @@ def monthly_summary(
     """Total paid amount per month for the last N months."""
     rows = db.execute(
         select(
-            func.to_char(Payment.payment_date, "YYYY-MM").label("month"),
+            func.strftime("%Y-%m", Payment.payment_date).label("month"),
             func.sum(Payment.amount).label("total"),
             func.count(Payment.id).label("count"),
         )

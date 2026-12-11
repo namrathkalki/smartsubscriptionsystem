@@ -28,9 +28,15 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# In production only the configured frontend origin is allowed.
+# Localhost origins are added only outside production for local dev.
+origins = [settings.FRONTEND_URL]
+if settings.ENVIRONMENT != "production":
+    origins += ["http://localhost:5173", "http://localhost:4173", "http://127.0.0.1:5173"]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[settings.FRONTEND_URL, "http://localhost:5173", "http://localhost:4173"],
+    allow_origins=origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

@@ -1,5 +1,5 @@
 import logging
-from datetime import date, timedelta
+from datetime import timedelta
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from sqlalchemy import select
@@ -11,11 +11,14 @@ from app.models.notification import Notification
 from app.models.subscription import Subscription, SubscriptionStatus
 from app.models.user import User
 from app.services.email import send_email
+from app.utils.dates import today_ist
 from app.utils.renewals import next_renewal
 
 logger = logging.getLogger(__name__)
 
-scheduler = BackgroundScheduler()
+# Single-process scheduler; max_instances guards against duplicate runs
+# even if the app is ever scaled to multiple workers.
+scheduler = BackgroundScheduler(timezone="Asia/Kolkata")
 
 
 def _user_reminder_days(user: User) -> list[int]:
@@ -36,7 +39,7 @@ def check_renewal_reminders() -> None:
     """
     db: Session = SessionLocal()
     try:
-        today = date.today()
+        today = today_ist()
         subs = db.scalars(
             select(Subscription)
             .options(joinedload(Subscription.user))
@@ -96,7 +99,7 @@ def advance_renewal_dates() -> None:
     """Advance renewal_date for subscriptions whose renewal has passed."""
     db: Session = SessionLocal()
     try:
-        today = date.today()
+        today = today_ist()
         subs = db.scalars(
             select(Subscription).where(
                 Subscription.status == SubscriptionStatus.ACTIVE,
@@ -121,6 +124,8 @@ def start_scheduler() -> None:
         minutes=settings.REMINDER_CHECK_INTERVAL_MINUTES,
         id="renewal_reminders",
         replace_existing=True,
+        max_instances=1,
+        coalesce=True,
     )
     scheduler.add_job(
         advance_renewal_dates,
@@ -128,6 +133,8 @@ def start_scheduler() -> None:
         hours=24,
         id="advance_renewals",
         replace_existing=True,
+        max_instances=1,
+        coalesce=True,
     )
     scheduler.start()
     logger.info("Scheduler started")

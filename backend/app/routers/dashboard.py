@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import timedelta
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, Query
@@ -13,6 +13,7 @@ from app.models.subscription import BillingCycle, Subscription, SubscriptionStat
 from app.models.user import User
 from app.schemas.payment import PaymentOut
 from app.schemas.subscription import SubscriptionOut
+from app.utils.dates import today_ist
 
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
 
@@ -45,7 +46,7 @@ def dashboard_summary(
     active = [s for s in subs if s.status == SubscriptionStatus.ACTIVE]
     monthly_total = sum((monthly_cost(s) for s in active), Decimal("0"))
 
-    today = date.today()
+    today = today_ist()
     horizon = today + timedelta(days=30)
     upcoming = [s for s in active if today <= s.renewal_date <= horizon]
     upcoming_amount = sum((monthly_cost(s) for s in upcoming), Decimal("0"))
@@ -80,7 +81,7 @@ def dashboard_expenses(
     """Actual paid amounts per month for the last N months."""
     rows = db.execute(
         select(
-            func.to_char(Payment.payment_date, "YYYY-MM").label("month"),
+            func.strftime("%Y-%m", Payment.payment_date).label("month"),
             func.sum(Payment.amount).label("total"),
         )
         .join(Subscription)
@@ -100,7 +101,7 @@ def upcoming_renewals(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    today = date.today()
+    today = today_ist()
     horizon = today + timedelta(days=days)
     subs = db.scalars(
         select(Subscription)

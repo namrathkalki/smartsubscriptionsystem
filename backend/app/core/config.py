@@ -1,5 +1,6 @@
 from functools import lru_cache
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -29,6 +30,17 @@ class Settings(BaseSettings):
 
     SCHEDULER_ENABLED: bool = True
     REMINDER_CHECK_INTERVAL_MINUTES: int = 60
+
+    APP_TIMEZONE: str = "Asia/Kolkata"
+
+    @model_validator(mode="after")
+    def _check_production_secrets(self):
+        if self.ENVIRONMENT == "production":
+            if self.SECRET_KEY == "change-me-to-a-long-random-string" or len(self.SECRET_KEY) < 32:
+                raise ValueError("SECRET_KEY must be set to a strong random value (>=32 chars) in production")
+            if "localhost" in self.DATABASE_URL or "sss_password" in self.DATABASE_URL:
+                raise ValueError("DATABASE_URL still points to local/dev credentials in production")
+        return self
 
 
 @lru_cache

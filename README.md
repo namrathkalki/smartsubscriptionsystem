@@ -102,9 +102,29 @@ For Gmail, use an [App Password](https://support.google.com/accounts/answer/1858
 
 ## Deployment
 
-- **Frontend → Vercel**: import the `frontend/` folder, set `VITE_API_URL` to your backend URL.
-- **Backend → Render**: create a Web Service from `backend/`, add a PostgreSQL database, set env vars from `.env.example`, run `alembic upgrade head` as the start command prefix (`alembic upgrade head && uvicorn app.main:app`).
-- Update `FRONTEND_URL` in backend env to your Vercel domain for CORS.
+### Backend + Database → Render (Blueprint — recommended)
+
+`render.yaml` at the repo root defines both the FastAPI web service and a managed PostgreSQL database.
+
+1. Push the repo to GitHub.
+2. Render Dashboard → **New → Blueprint** → select the repo.
+3. When prompted, provide `SECRET_KEY` (generate: `python -c "import secrets; print(secrets.token_urlsafe(48))"`).
+4. After the first deploy, set `FRONTEND_URL` to your Vercel URL and redeploy.
+
+Manual alternative: create a Web Service (`rootDir: backend`, build `pip install -r requirements.txt`, start `alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT`) plus a separate PostgreSQL instance; set the same env vars listed in `render.yaml`.
+
+Health check: `GET /api/health`.
+
+### Frontend → Vercel
+
+1. Import the repo; set **Root Directory** to `frontend`.
+2. Framework preset: Vite. Build: `npm run build`, output: `dist`.
+3. Environment variable: `VITE_API_URL=https://<your-backend>.onrender.com/api`
+4. `frontend/vercel.json` already configures SPA rewrites (deep links survive refresh) and asset caching.
+
+### Environment variables
+
+See `backend/.env.example`, `frontend/.env.example`, `frontend/.env.production.example`, and `render.yaml` for the full list. Production requires `ENVIRONMENT=production`, a strong `SECRET_KEY` (≥32 chars), and a non-local `DATABASE_URL` — the app refuses to boot otherwise.
 
 ## API Overview
 

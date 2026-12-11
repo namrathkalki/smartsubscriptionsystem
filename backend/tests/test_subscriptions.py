@@ -76,3 +76,96 @@ def test_create_subscription_unauthorized(client):
 def test_invalid_billing_cycle(client, auth):
     r = client.post("/api/subscriptions", json={**SUB_PAYLOAD, "billing_cycle": "daily"}, headers=auth)
     assert r.status_code == 422
+
+
+def test_create_subscription_missing_required_fields(client, auth):
+    # Missing service_name
+    r = client.post("/api/subscriptions", json={"amount": 100.0, "billing_cycle": "monthly", "start_date": "2026-11-01"}, headers=auth)
+    assert r.status_code == 422
+
+
+def test_create_subscription_invalid_amount(client, auth):
+    # Negative amount
+    r = client.post("/api/subscriptions", json={**SUB_PAYLOAD, "amount": -10.0}, headers=auth)
+    assert r.status_code == 422
+
+    # Zero amount
+    r = client.post("/api/subscriptions", json={**SUB_PAYLOAD, "amount": 0.0}, headers=auth)
+    assert r.status_code == 422
+
+
+def test_create_subscription_invalid_date(client, auth):
+    # Invalid date format
+    r = client.post("/api/subscriptions", json={**SUB_PAYLOAD, "start_date": "not-a-date"}, headers=auth)
+    assert r.status_code == 422
+
+
+def test_create_subscription_weekly_cycle(client, auth):
+    sub = _create(client, auth, billing_cycle="weekly", start_date="2026-11-01")
+    assert sub["renewal_date"] == "2026-11-08"
+
+
+def test_create_subscription_quarterly_cycle(client, auth):
+    sub = _create(client, auth, billing_cycle="quarterly", start_date="2026-11-01")
+    assert sub["renewal_date"] == "2027-02-01"
+
+
+def test_create_subscription_yearly_cycle(client, auth):
+    sub = _create(client, auth, billing_cycle="yearly", start_date="2026-11-01")
+    assert sub["renewal_date"] == "2027-11-01"
+
+
+def test_create_subscription_half_yearly_cycle(client, auth):
+    sub = _create(client, auth, billing_cycle="half_yearly", start_date="2026-11-01")
+    assert sub["renewal_date"] == "2027-05-01"
+
+
+def test_filter_by_status(client, auth):
+    _create(client, auth, service_name=f"Active-{uuid.uuid4().hex[:6]}", status="active")
+    paused = _create(client, auth, service_name=f"Paused-{uuid.uuid4().hex[:6]}", status="paused")
+
+    r = client.get("/api/subscriptions", params={"status": "paused"}, headers=auth)
+    assert r.status_code == 200
+    items = r.json()["items"]
+    assert all(item["status"] == "paused" for item in items)
+
+
+def test_filter_by_category(client, auth):
+    # Get a category ID
+    r = client.get("/api/categories", headers=auth)
+    assert r.status_code == 200
+    category_id = r.json()[0]["id"]
+
+    sub = _create(client, auth, category_id=category_id)
+    r = client.get("/api/subscriptions", params={"category_id": category_id}, headers=auth)
+    assert r.status_code == 200
+    items = r.json()["items"]
+    assert any(item["id"] == sub["id"] for item in items)
+
+
+def test_get_subscription_details(client, auth):
+    sub = _create(client, auth)
+    r = client.get(f"/api/subscriptions/{sub['id']}", headers=auth)
+    assert r.status_code == 200
+    assert r.json()["id"] == sub["id"]
+    assert r.json()["service_name"] == sub["service_name"]
+
+
+def test_cancelled_subscription_status(client, auth):
+    sub = _create(client, auth)
+    r = client.put(f"/api/subscriptions/{sub['id']}", json={"status": "cancelled"}, headers=auth)
+    assert r.status_code == 200
+    assert r.json()["status"] == "cancelled"
+
+
+def test_reactivate_subscription(client, auth):
+    sub = _create(client, auth, status="paused")
+    r = client.put(f"/api/subscriptions/{sub['id']}", json={"status": "active"}, headers=auth)
+    assert r.status_code == 200
+    assert r.json()["status"] == "active"
+
+
+def test_custom_renewal_date(client, auth):
+    custom_date = "2027-06-15"
+    sub = _create(client, auth, renewal_date=custom_date)
+    assert sub["renewal_date"] == custom_date

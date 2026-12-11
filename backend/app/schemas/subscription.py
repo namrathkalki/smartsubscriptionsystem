@@ -53,6 +53,7 @@ class SubscriptionOut(SubscriptionBase):
     id: int
     user_id: int
     renewal_date: date
+    last_payment_date: date | None = None
     created_at: datetime
     updated_at: datetime
     category: CategoryOut | None = None
